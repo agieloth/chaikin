@@ -1,122 +1,80 @@
+// Déclaration des modules
+mod point;
+mod chaikin;
+mod app_state;
+mod renderer;
+
 use macroquad::prelude::*;
+use app_state::AppState;
 
-// Structure pour représenter un point 2D
-#[derive(Clone, Copy, Debug)]
-struct Point {
-    x: f32,
-    y: f32,
-}
-
+/// Point d'entrée de l'application
 #[macroquad::main("Chaikin's Algorithm")]
 async fn main() {
-    // Vecteur pour stocker tous les points placés par l'utilisateur
-    let mut control_points: Vec<Point> = Vec::new();
+    // Initialiser l'état de l'application
+    let mut state = AppState::new();
 
+    // Boucle principale du jeu
     loop {
         // ========================================
         // 1. GESTION DES ENTRÉES
         // ========================================
-
-        // Détecter le clic gauche de la souris
-        if is_mouse_button_pressed(MouseButton::Left) {
-            // Récupérer la position de la souris
-            let (mouse_x, mouse_y) = mouse_position();
-            
-            // Créer un nouveau point et l'ajouter à la liste
-            let new_point = Point {
-                x: mouse_x,
-                y: mouse_y,
-            };
-            control_points.push(new_point);
-            
-            // Afficher dans la console (pour debug)
-            println!("Point ajouté : ({:.1}, {:.1}) - Total: {} points", 
-                     mouse_x, mouse_y, control_points.len());
-        }
-
-        // Quitter avec Escape
-        if is_key_pressed(KeyCode::Escape) {
-            break;
-        }
+        handle_input(&mut state);
 
         // ========================================
-        // 2. DESSIN
+        // 2. MISE À JOUR DE L'ÉTAT
         // ========================================
-
-        // Effacer l'écran avec une couleur de fond sombre
-        clear_background(Color::from_rgba(20, 20, 30, 255));
-
-        // Afficher les instructions en haut de l'écran
-        draw_text(
-            "Chaikin's Algorithm - Version 1",
-            20.0,
-            30.0,
-            25.0,
-            WHITE,
-        );
-        
-        draw_text(
-            "Clic Gauche: Placer un point | Escape: Quitter",
-            20.0,
-            60.0,
-            18.0,
-            GRAY,
-        );
-
-        // Afficher le nombre de points
-        let points_text = format!("Points placés: {}", control_points.len());
-        draw_text(
-            &points_text,
-            20.0,
-            90.0,
-            20.0,
-            GREEN,
-        );
+        state.update_animation(get_frame_time());
 
         // ========================================
-        // 3. DESSINER LES POINTS
+        // 3. RENDU
         // ========================================
+        renderer::draw_ui(&state);
 
-        // Pour chaque point placé
-        for point in &control_points {
-            // Dessiner un cercle rouge autour du point
-            draw_circle(
-                point.x,      // Position X
-                point.y,      // Position Y
-                8.0,          // Rayon du cercle
-                RED,          // Couleur
-            );
-            
-            // Dessiner un petit point blanc au centre (pour plus de précision)
-            draw_circle(
-                point.x,
-                point.y,
-                2.0,
-                WHITE,
-            );
-        }
-
-        // Si on a au moins 2 points, dessiner des lignes entre eux
-        if control_points.len() >= 2 {
-            for i in 0..control_points.len() - 1 {
-                let p1 = control_points[i];
-                let p2 = control_points[i + 1];
-                
-                // Ligne fine grise entre les points
-                draw_line(
-                    p1.x,
-                    p1.y,
-                    p2.x,
-                    p2.y,
-                    1.0,          // Épaisseur
-                    DARKGRAY,     // Couleur
-                );
-            }
-        }
-
-        // ========================================
-        // 4. ATTENDRE LA PROCHAINE FRAME
-        // ========================================
+        // Attendre la prochaine frame
         next_frame().await
+    }
+}
+
+/// Gère toutes les entrées utilisateur (souris et clavier)
+fn handle_input(state: &mut AppState) {
+    // Clic gauche : ajouter un point (seulement si l'animation n'est pas active)
+    if is_mouse_button_pressed(MouseButton::Left) && !state.animation_running {
+        let (x, y) = mouse_position();
+        state.add_control_point(x, y);
+    }
+
+    // Touche Entrée : lancer l'animation
+    if is_key_pressed(KeyCode::Enter) {
+        handle_animation_start(state);
+    }
+
+    // Touche Escape : quitter
+    if is_key_pressed(KeyCode::Escape) {
+        std::process::exit(0);
+    }
+}
+
+/// Gère le démarrage de l'animation
+fn handle_animation_start(state: &mut AppState) {
+    let num_points = state.control_points.len();
+
+    if num_points >= 2 {
+        println!("🎬 Lancement de l'animation Chaikin avec {} points...", num_points);
+        
+        // Calculer toutes les étapes de Chaikin
+        let computed_steps = chaikin::compute_steps(&state.control_points, 7);
+        
+        // Afficher les informations sur les étapes
+        for (i, step) in computed_steps.iter().enumerate() {
+            println!("   Étape {} : {} points", i, step.len());
+        }
+        
+        // Démarrer l'animation
+        state.start_animation(computed_steps);
+        
+    } else if num_points == 1 {
+        println!("⚠️  Un seul point : pas de courbe à animer");
+    } else {
+        println!("⚠️  Aucun point placé ! Cliquez pour placer des points.");
     }
 }
